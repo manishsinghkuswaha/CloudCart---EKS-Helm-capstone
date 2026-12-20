@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels: { app.kubernetes.io/name: cloudcart, app.kubernetes.io/instance: {{ .Release.Name | quote }} }
+spec:
+  replicas: {{ .Values.replicaCount }}
+  revisionHistoryLimit: 5
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app.kubernetes.io/name: cloudcart, app.kubernetes.io/instance: {{ .Release.Name | quote }} }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: cloudcart, app.kubernetes.io/instance: {{ .Release.Name | quote }} }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      nodeSelector: { kubernetes.io/arch: amd64 }
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000 }
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: { app.kubernetes.io/name: cloudcart, app.kubernetes.io/instance: {{ .Release.Name | quote }} }
+      containers:
+        - name: web
+          image: {{ if .Values.image.digest }}{{ printf "%s@%s" .Values.image.repository .Values.image.digest | quote }}{{ else }}{{ printf "%s:%s" .Values.image.repository .Values.image.tag | quote }}{{ end }}
+          imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:
+              exec:
+                command: ["node", "-e", "setTimeout(() => {}, 10000)"]
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - { name: APP_VERSION, value: {{ .Values.app.version | quote }} }
+            - { name: COMMIT_SHA, value: {{ .Values.app.commit | quote }} }
+            - { name: APP_THEME, value: {{ .Values.app.theme | quote }} }
+            - { name: APP_READY, value: {{ .Values.app.ready | quote }} }
+            - { name: NODE_OPTIONS, value: "--max-old-space-size=128" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+            seccompProfile: { type: RuntimeDefault }
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

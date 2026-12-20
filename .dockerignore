@@ -1,0 +1,12 @@
+.git
+**/.terraform
+**/*.tfstate*
+**/*.tfplan
+**/*.auto.tfvars.json
+**/terraform.tfvars
+reports
+dist
+app/test
+docs
+config
+vendor

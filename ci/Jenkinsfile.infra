@@ -1,0 +1,46 @@
+pipeline {
+    agent { label 'capstone' }
+    options {
+        timeout(time: 70, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        timestamps()
+    }
+    parameters { choice(name: 'ACTION', choices: ['plan', 'apply', 'destroy'], description: 'Terraform operation') }
+    stages {
+        stage('Validate source') {
+            steps {
+                sh 'test "$GIT_BRANCH" = origin/main'
+                sh 'terraform fmt -check -recursive infra'
+            }
+        }
+        stage('Terraform plan') {
+            steps {
+                sh 'mkdir -p reports; rm -f reports/terraform-plan.txt reports/infrastructure-outputs.json'
+                script {
+                    if (params.ACTION == 'destroy') { sh 'bash ci/scripts/with-role.sh infra bash ci/scripts/infra.sh destroy-plan' }
+                    else { sh 'bash ci/scripts/with-role.sh infra bash ci/scripts/infra.sh plan' }
+                }
+                archiveArtifacts artifacts: 'reports/terraform-plan.txt'
+            }
+        }
+        stage('Approve saved plan') {
+            when { expression { params.ACTION != 'plan' } }
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    input message: "Review the archived plan. Approve ${params.ACTION}?", submitter: 'capstone-admin'
+                }
+            }
+        }
+        stage('Apply saved plan') {
+            when { expression { params.ACTION != 'plan' } }
+            steps { sh 'bash ci/scripts/with-role.sh infra bash ci/scripts/infra.sh apply' }
+        }
+        stage('Platform components') {
+            when { expression { params.ACTION == 'apply' } }
+            steps { sh 'bash ci/scripts/with-role.sh infra bash ci/scripts/platform.sh' }
+        }
+    }
+    post {
+        always { archiveArtifacts artifacts: 'reports/*.txt,reports/infrastructure-outputs.json', allowEmptyArchive: true }
+    }
+}

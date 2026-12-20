@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euxo pipefail
+dnf install -y docker git
+systemctl enable --now docker
+git clone '${repository_url}' /opt/capstone
+cd /opt/capstone
+docker network create capstone-ci
+docker volume create capstone_jenkins_home
+docker volume create capstone_agent_work
+docker build -f ci/controller.Dockerfile -t capstone-jenkins:1.0 .
+docker build -f ci/agent.Dockerfile -t capstone-agent:1.0 .
+docker run -d --name capstone-jenkins --restart unless-stopped \
+  --network capstone-ci -p 127.0.0.1:8080:8080 \
+  -v capstone_jenkins_home:/var/jenkins_home capstone-jenkins:1.0

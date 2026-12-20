@@ -1,0 +1,14 @@
+**/.terraform/
+**/*.tfstate*
+**/*.tfplan
+**/terraform.tfvars
+**/*.auto.tfvars.json
+.env
+**/.env
+reports/
+dist/
+*.zip
+*.tgz
+*.tar
+.kubeconfig*
+infra/bootstrap/backend.generated.tf
